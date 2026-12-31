@@ -6,7 +6,7 @@ MASTER_PATH = "data/final_dataset/Master_Electricity_Dataset.csv"
 
 MODEL_PATH = (
     "data/final_dataset/"
-    "Sri_Lanka_Electricity_Generation_15Min_2022_2024.csv"
+    "Sri_Lanka_Electricity_Generation_15Min_2022_2025.csv"
 )
 
 source_columns = [

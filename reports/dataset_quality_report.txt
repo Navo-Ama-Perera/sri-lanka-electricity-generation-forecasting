@@ -1,20 +1,21 @@
 SRI LANKA ELECTRICITY DATASET QUALITY REPORT
 =======================================================
 
-Intermediate CSV files: 34
-Master records: 96,767
-Final modelling records: 96,760
+Intermediate CSV files: 37
+Master records: 104,160
+Final modelling records: 104,146
 Duplicate timestamp rows found: 0
-Rows without a valid next 15-minute target: 7
+Rows without a valid next 15-minute target: 14
 
 First timestamp: 2022-01-01 00:15:00
-Last timestamp: 2024-12-31 23:45:00
+Last timestamp: 2025-03-19 00:00:00
 
 Final modelling records by year:
 Datetime
-2022    26683
-2023    35039
+2022    26678
+2023    35038
 2024    35038
+2025     7392
 
 Missing values in final modelling dataset:
 Datetime                      0
@@ -26,23 +27,24 @@ Wind_MW                       0
 Solar_MW                      0
 Biomass_MW                    0
 Mini_Hydro_MW                 0
-Reported_Total_MW             0
 Hour                          0
 Day_Of_Week                   0
 Is_Weekend                    0
-Previous_Interval_Total_MW    7
+Previous_Interval_Total_MW    0
 Next_Interval_Total_MW        0
 
 Absolute difference: calculated total vs reported total (MW)
-count    96767.000000
-mean         1.817541
-std         12.344902
-min          0.000000
-50%          1.000000
-90%          2.000000
-95%          3.000000
-99%          4.000000
-max        286.000000
+count    104160.000000
+mean          1.762308
+std          11.902759
+min           0.000000
+50%           1.000000
+90%           2.000000
+95%           3.000000
+99%           4.000000
+max         286.000000
 
 Previous-interval values are left missing when the preceding timestamp is not exactly 15 minutes earlier.
-Reported_Total_MW is retained for validation, not as a model input.
+Reported_Total_MW is retained for validation, not as a model input. Missing reported totals are not imputed.
+
+2025 coverage is limited to January 1 through March 18. The March workbook contains no later daily reports.

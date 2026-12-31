@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 import csv
@@ -41,18 +40,26 @@ SOURCE_COLUMNS = [
 ]
 
 REPORTED_COLUMN = "Reported_Total_MW"
-
 RAW_COLUMNS = ["Datetime", *SOURCE_COLUMNS, REPORTED_COLUMN]
 
 MASTER_COLUMNS = [
-    "Datetime", *SOURCE_COLUMNS, REPORTED_COLUMN,
+    "Datetime",
+    *SOURCE_COLUMNS,
+    REPORTED_COLUMN,
     "Calculated_Total_Generation_MW",
 ]
 
+# Keep Reported_Total_MW in the modelling CSV to preserve the
+# structure of the existing pipeline. It must NOT be used as an
+# input feature during model training.
 MODELLING_COLUMNS = [
-    "Datetime", *SOURCE_COLUMNS, REPORTED_COLUMN,
-    "Hour", "Day_Of_Week", "Is_Weekend",
-    "Previous_Interval_Total_MW", "Next_Interval_Total_MW",
+    "Datetime",
+    *SOURCE_COLUMNS,
+    "Hour",
+    "Day_Of_Week",
+    "Is_Weekend",
+    "Previous_Interval_Total_MW",
+    "Next_Interval_Total_MW",
 ]
 
 
@@ -62,7 +69,9 @@ MODELLING_COLUMNS = [
 
 ATTRIBUTE_ALIASES = {
     "coal": "Coal_MW",
+    "oilceb": "Oil_CEB_MW",
     "oilcebowned": "Oil_CEB_MW",
+    "oilipp": "Oil_IPP_MW",
     "oilippowned": "Oil_IPP_MW",
     "majorhydro": "Major_Hydro_MW",
     "wind": "Wind_MW",
@@ -101,41 +110,29 @@ MONTHS = {
 def normalize_label(value):
     if value is None:
         return ""
-
     return re.sub(r"[^a-z]", "", str(value).lower())
 
 
 def workbook_month_year(filename):
-    """Get the reporting month and year from the workbook filename."""
-
+    """Get reporting month and year from the workbook filename."""
     lower = filename.lower()
 
     year_match = re.search(r"(20\d{2})", lower)
-
     if not year_match:
-        raise ValueError(
-            f"Year not found in workbook name: {filename}"
-        )
+        raise ValueError(f"Year not found in workbook name: {filename}")
 
     year = int(year_match.group(1))
-
     month = None
 
     for token, number in sorted(
-        MONTHS.items(),
-        key=lambda item: -len(item[0])
+        MONTHS.items(), key=lambda item: -len(item[0])
     ):
-        if re.search(
-            rf"(?<![a-z]){re.escape(token)}(?![a-z])",
-            lower
-        ):
+        if re.search(rf"(?<![a-z]){re.escape(token)}(?![a-z])", lower):
             month = number
             break
 
     if month is None:
-        raise ValueError(
-            f"Month not found in workbook name: {filename}"
-        )
+        raise ValueError(f"Month not found in workbook name: {filename}")
 
     return month, year
 
@@ -146,45 +143,60 @@ def workbook_month_year(filename):
 
 def date_from_sheet_name(sheet_name, month, year):
     """
-    Resolve sheet names such as 04.07 or 07.04
-    using the reporting month from the workbook filename.
+    Resolve sheet names used by the source workbooks.
 
-    The workbook month identifies which side is the month
-    and which side is the day.
+    Supported examples:
+      January: 05.01
+      February: 02.05
+      March: 05-03-2025
+
+    The workbook filename determines the reporting month/year.
     """
+    name = str(sheet_name).strip()
 
-    match = re.fullmatch(
-        r"\s*(\d{1,2})[.\-_](\d{1,2})\s*",
-        str(sheet_name)
+    # Full date format: DD-MM-YYYY or DD.MM.YYYY.
+    full_match = re.fullmatch(
+        r"(\d{1,2})[-.](\d{1,2})[-.](\d{4})",
+        name
     )
 
-    if not match:
+    if full_match:
+        day, sheet_month, sheet_year = map(int, full_match.groups())
+
+        if sheet_month != month or sheet_year != year:
+            return None
+
+        try:
+            return date(sheet_year, sheet_month, day)
+        except ValueError:
+            return None
+
+    # Short formats: DD.MM, MM.DD, DD-MM, MM-DD.
+    short_match = re.fullmatch(
+        r"(\d{1,2})[.\s_-](\d{1,2})",
+        name
+    )
+
+    if not short_match:
         return None
 
-    first, second = map(int, match.groups())
+    first, second = map(int, short_match.groups())
 
     if first == month and 1 <= second <= 31:
         day = second
-
     elif second == month and 1 <= first <= 31:
         day = first
-
     else:
         return None
 
     try:
         return date(year, month, day)
-
     except ValueError:
         return None
 
 
 def date_from_header(rows):
-    """
-    Find an explicit date in the worksheet's top header rows.
-    Used only when the worksheet name cannot provide a date.
-    """
-
+    """Find an explicit date in the worksheet's top header rows."""
     formats = (
         "%d/%m/%Y",
         "%d-%m-%Y",
@@ -197,9 +209,7 @@ def date_from_header(rows):
     )
 
     for row in rows[:8]:
-
         for value in row[:12]:
-
             if isinstance(value, datetime) and 2020 <= value.year <= 2030:
                 return value.date()
 
@@ -207,18 +217,13 @@ def date_from_header(rows):
                 return value
 
             if isinstance(value, str):
-
                 candidate = value.strip()
 
                 for fmt in formats:
                     try:
-                        parsed = datetime.strptime(
-                            candidate, fmt
-                        ).date()
-
+                        parsed = datetime.strptime(candidate, fmt).date()
                         if 2020 <= parsed.year <= 2030:
                             return parsed
-
                     except ValueError:
                         pass
 
@@ -228,16 +233,13 @@ def date_from_header(rows):
                 )
 
                 if match:
-
                     for fmt in formats:
                         try:
                             parsed = datetime.strptime(
                                 match.group(1), fmt
                             ).date()
-
                             if 2020 <= parsed.year <= 2030:
                                 return parsed
-
                         except ValueError:
                             pass
 
@@ -245,23 +247,13 @@ def date_from_header(rows):
 
 
 def resolve_report_date(sheet_name, rows, month, year):
-    """
-    Resolve the worksheet date.
-
-    Priority:
-    1. Worksheet name interpreted using workbook month/year.
-    2. Explicit date in the worksheet header as fallback.
-    """
-
-    sheet_date = date_from_sheet_name(
-        sheet_name, month, year
-    )
+    """Prefer worksheet-name dates; use header date only as fallback."""
+    sheet_date = date_from_sheet_name(sheet_name, month, year)
 
     if sheet_date is not None:
         return sheet_date, "sheet_name"
 
     header_date = date_from_header(rows)
-
     if header_date is not None:
         return header_date, "header"
 
@@ -273,50 +265,27 @@ def resolve_report_date(sheet_name, rows, month, year):
 # ============================================================
 
 def parse_excel_time(value):
-
     if isinstance(value, datetime):
-        return value.time().replace(
-            second=0, microsecond=0
-        )
+        return value.time().replace(second=0, microsecond=0)
 
     if isinstance(value, time):
-        return value.replace(
-            second=0, microsecond=0
-        )
+        return value.replace(second=0, microsecond=0)
 
     if isinstance(value, timedelta):
-
-        minutes = int(
-            value.total_seconds() // 60
-        ) % 1440
-
-        return time(
-            minutes // 60,
-            minutes % 60
-        )
+        minutes = int(value.total_seconds() // 60) % 1440
+        return time(minutes // 60, minutes % 60)
 
     if isinstance(value, (int, float)) and not isinstance(value, bool):
-
         if 0 <= float(value) < 1:
-
-            minutes = round(
-                float(value) * 1440
-            ) % 1440
-
-            return time(
-                minutes // 60,
-                minutes % 60
-            )
+            minutes = round(float(value) * 1440) % 1440
+            return time(minutes // 60, minutes % 60)
 
     if isinstance(value, str):
-
         for fmt in ("%H:%M", "%H:%M:%S"):
-
             try:
                 return datetime.strptime(
                     value.strip(), fmt
-                ).time().replace(second=0)
-
+                ).time().replace(second=0, microsecond=0)
             except ValueError:
                 pass
 
@@ -325,35 +294,26 @@ def parse_excel_time(value):
 
 def find_time_row(rows):
     """
-    Select a row containing exactly 96 consecutive
-    quarter-hour values.
-
-    This rejects unrelated extra Time rows.
+    Find a row labelled Time in column A with 96 consecutive
+    quarter-hour values. The daily-total column after the 96
+    intervals is deliberately excluded.
     """
-
     for row_index, row in enumerate(rows):
-
         if not row or normalize_label(row[0]) != "time":
             continue
 
         for start in range(1, max(1, len(row) - 95)):
-
             candidate = row[start:start + 96]
 
             if len(candidate) != 96:
                 continue
 
-            parsed = [
-                parse_excel_time(value)
-                for value in candidate
-            ]
-
+            parsed = [parse_excel_time(value) for value in candidate]
             if any(value is None for value in parsed):
                 continue
 
             minutes = [
-                value.hour * 60 + value.minute
-                for value in parsed
+                value.hour * 60 + value.minute for value in parsed
             ]
 
             if all(
@@ -371,29 +331,20 @@ def find_time_row(rows):
 
 def numeric_value(value):
     """Keep blanks as missing; never manufacture zero readings."""
-
-    if value is None:
+    if value is None or isinstance(value, bool):
         return None
 
-    if isinstance(value, str) and not value.strip():
-        return None
-
-    if isinstance(value, bool):
-        return None
+    if isinstance(value, str):
+        value = value.strip().replace(",", "")
+        if not value or value in {"-", "—", "–", "N/A", "n/a"}:
+            return None
 
     if isinstance(value, (int, float)):
         return float(value)
 
     if isinstance(value, str):
-
-        value = value.strip().replace(",", "")
-
-        if value in {"-", "—", "–", "N/A", "n/a"}:
-            return None
-
         try:
             return float(value)
-
         except ValueError:
             return None
 
@@ -404,25 +355,18 @@ def numeric_value(value):
 # ATTRIBUTE ROW EXTRACTION
 # ============================================================
 
-
 def find_attribute_rows(rows):
     """
-    Use the first matching generation-source label in column A.
-
-    This prevents later duplicate labels from overwriting
-    the earlier generation-source summary rows.
+    Find the first matching generation-source label in column A.
+    This avoids later duplicate labels overwriting source rows.
     """
-
     found = {}
 
     for row_index, row in enumerate(rows):
-
         if not row:
             continue
 
-        column = ATTRIBUTE_ALIASES.get(
-            normalize_label(row[0])
-        )
+        column = ATTRIBUTE_ALIASES.get(normalize_label(row[0]))
 
         if column and column not in found:
             found[column] = row_index
@@ -430,16 +374,12 @@ def find_attribute_rows(rows):
     return found
 
 
-
 # ============================================================
 # WORKBOOK PROCESSING
 # ============================================================
 
 def process_workbook(path):
-
-    workbook_month, workbook_year = workbook_month_year(
-        path.name
-    )
+    workbook_month, workbook_year = workbook_month_year(path.name)
 
     workbook = openpyxl.load_workbook(
         path,
@@ -448,39 +388,26 @@ def process_workbook(path):
     )
 
     output_rows = []
-
     processed_sheets = 0
     skipped_sheets = 0
-
     issues = []
-
     header_dates = 0
     inferred_dates = 0
 
     try:
-
         for sheet_name in workbook.sheetnames:
-
             worksheet = workbook[sheet_name]
-
-            rows = list(
-                worksheet.iter_rows(values_only=True)
-            )
+            rows = list(worksheet.iter_rows(values_only=True))
 
             # Skip completely empty worksheets.
-
             if not any(
                 value is not None
                 for row in rows
                 for value in row
             ):
                 skipped_sheets += 1
-                issues.append(
-                    f"{sheet_name}: empty sheet skipped"
-                )
+                issues.append(f"{sheet_name}: empty sheet skipped")
                 continue
-
-            # Resolve date using worksheet name first.
 
             report_date, date_source = resolve_report_date(
                 sheet_name,
@@ -491,63 +418,55 @@ def process_workbook(path):
 
             if date_source == "sheet_name":
                 inferred_dates += 1
-
             elif date_source == "header":
                 header_dates += 1
 
             if report_date is None:
-
                 skipped_sheets += 1
-
                 issues.append(
                     f"{sheet_name}: report date could not be resolved"
                 )
-
                 continue
-
-            # Find the 96 quarter-hour intervals.
 
             time_columns, times = find_time_row(rows)
 
             if time_columns is None:
-
                 skipped_sheets += 1
-
                 issues.append(
                     f"{sheet_name}: no valid 96-point quarter-hour row"
                 )
-
                 continue
-
-            # Identify generation attribute rows.
 
             attribute_rows = find_attribute_rows(rows)
 
             missing_labels = [
-                col
-                for col in [*SOURCE_COLUMNS, REPORTED_COLUMN]
+                col for col in SOURCE_COLUMNS
                 if col not in attribute_rows
             ]
 
             if missing_labels:
-
                 issues.append(
-                    f"{sheet_name}: missing labels "
+                    f"{sheet_name}: missing generation labels: "
                     f"{', '.join(missing_labels)}"
                 )
+                skipped_sheets += 1
+                continue
 
-            # Build timestamps.
+            # Reported total is optional. Some 2025 sheets have an
+            # unlabelled total row, so do not guess its meaning.
+            if REPORTED_COLUMN not in attribute_rows:
+                issues.append(
+                    f"{sheet_name}: Reported_Total_MW label not found; "
+                    "reported total left missing"
+                )
 
+            # Build timestamps, handling midnight rollover.
             timestamps = []
-
             day_offset = 0
             previous_minute = None
 
             for clock in times:
-
-                current_minute = (
-                    clock.hour * 60 + clock.minute
-                )
+                current_minute = clock.hour * 60 + clock.minute
 
                 if (
                     previous_minute is not None
@@ -564,38 +483,29 @@ def process_workbook(path):
 
                 previous_minute = current_minute
 
-            # Extract generation readings.
-
+            # Extract eight generation sources and optional reported total.
             for interval_index, timestamp in enumerate(timestamps):
-
                 record = {
-                    "Datetime": timestamp.strftime(
-                        "%Y-%m-%d %H:%M:%S"
-                    )
+                    "Datetime": timestamp.strftime("%Y-%m-%d %H:%M:%S")
                 }
 
                 for column in [*SOURCE_COLUMNS, REPORTED_COLUMN]:
-
                     row_index = attribute_rows.get(column)
 
                     if row_index is None:
                         record[column] = None
+                        continue
 
-                    else:
+                    source_row = rows[row_index]
+                    source_col = time_columns[interval_index]
 
-                        source_row = rows[row_index]
+                    cell_value = (
+                        source_row[source_col]
+                        if source_col < len(source_row)
+                        else None
+                    )
 
-                        source_col = time_columns[interval_index]
-
-                        cell_value = (
-                            source_row[source_col]
-                            if source_col < len(source_row)
-                            else None
-                        )
-
-                        record[column] = numeric_value(
-                            cell_value
-                        )
+                    record[column] = numeric_value(cell_value)
 
                 output_rows.append(record)
 
@@ -604,23 +514,14 @@ def process_workbook(path):
     finally:
         workbook.close()
 
-    # Save intermediate CSV.
-
-    output_path = (
-        PROCESSED_DIR / f"{path.stem}.csv"
-    )
+    output_path = PROCESSED_DIR / f"{path.stem}.csv"
 
     with output_path.open(
         "w",
         newline="",
         encoding="utf-8-sig"
     ) as file:
-
-        writer = csv.DictWriter(
-            file,
-            fieldnames=RAW_COLUMNS
-        )
-
+        writer = csv.DictWriter(file, fieldnames=RAW_COLUMNS)
         writer.writeheader()
         writer.writerows(output_rows)
 
@@ -641,16 +542,39 @@ def process_workbook(path):
 
 def date_is_in_scope(timestamp):
     """
-    Available coverage:
-    January-October 2022,
-    all of 2023,
-    all of 2024.
+    Available source coverage:
+      January-October 2022
+      All of 2023
+      All of 2024
+      January 1-March 18, 2025
+
+    March 19 at 00:00 is included only because it represents
+    the final 00:00 interval in the March 18 daily workbook.
     """
 
     if timestamp.year == 2022:
         return 1 <= timestamp.month <= 10
 
-    return timestamp.year in (2023, 2024)
+    if timestamp.year in (2023, 2024):
+        return True
+
+    if timestamp.year == 2025:
+        if timestamp.month in (1, 2):
+            return True
+
+        if timestamp.month == 3:
+            if timestamp.day <= 18:
+                return True
+
+            if (
+                timestamp.day == 19
+                and timestamp.hour == 0
+                and timestamp.minute == 0
+                and timestamp.second == 0
+            ):
+                return True
+
+    return False
 
 
 # ============================================================
@@ -658,53 +582,37 @@ def date_is_in_scope(timestamp):
 # ============================================================
 
 def build_datasets():
-
-    files = sorted(
-        PROCESSED_DIR.glob("*.csv")
-    )
+    files = sorted(PROCESSED_DIR.glob("*.csv"))
 
     if not files:
-        raise RuntimeError(
-            "No intermediate CSV files were generated."
-        )
+        raise RuntimeError("No intermediate CSV files were generated.")
 
     frames = []
 
     for file in files:
-
         frame = pd.read_csv(file)
 
         if not frame.empty:
-
             frame["Source_Workbook"] = file.stem
-
             frames.append(frame)
 
     if not frames:
-        raise RuntimeError(
-            "All intermediate CSV files are empty."
-        )
+        raise RuntimeError("All intermediate CSV files are empty.")
 
-    data = pd.concat(
-        frames,
-        ignore_index=True
-    )
+    data = pd.concat(frames, ignore_index=True)
 
     data["Datetime"] = pd.to_datetime(
         data["Datetime"],
         errors="coerce"
     )
 
-    data = data.dropna(
-        subset=["Datetime"]
-    )
+    data = data.dropna(subset=["Datetime"])
 
     data = data[
         data["Datetime"].apply(date_is_in_scope)
     ].copy()
 
     for column in [*SOURCE_COLUMNS, REPORTED_COLUMN]:
-
         data[column] = pd.to_numeric(
             data[column],
             errors="coerce"
@@ -718,75 +626,41 @@ def build_datasets():
     # DUPLICATE TIMESTAMP CHECK
     # --------------------------------------------------------
 
-    # A duplicate means the complete date + time repeats.
-    # Same clock time on different dates is valid.
-
-    duplicate_mask = data.duplicated(
-        "Datetime",
-        keep=False
-    )
-
-    duplicate_rows = data.loc[
-        duplicate_mask
-    ].copy()
-
-    duplicate_path = (
-        REPORT_DIR / "duplicate_timestamps.csv"
-    )
+    duplicate_mask = data.duplicated("Datetime", keep=False)
+    duplicate_rows = data.loc[duplicate_mask].copy()
+    duplicate_path = REPORT_DIR / "duplicate_timestamps.csv"
 
     if not duplicate_rows.empty:
+        duplicate_rows.to_csv(duplicate_path, index=False)
 
-        duplicate_rows.to_csv(
-            duplicate_path,
-            index=False
-        )
-
-        comparison_columns = [
-            *SOURCE_COLUMNS,
-            REPORTED_COLUMN
-        ]
-
+        comparison_columns = [*SOURCE_COLUMNS, REPORTED_COLUMN]
         conflicts = []
 
         for timestamp, group in duplicate_rows.groupby("Datetime"):
-
-            if len(
-                group[comparison_columns].drop_duplicates()
-            ) > 1:
-
+            if len(group[comparison_columns].drop_duplicates()) > 1:
                 conflicts.append(timestamp)
 
         if conflicts:
-
             raise RuntimeError(
                 f"{len(conflicts)} timestamps have conflicting readings. "
                 f"Review {duplicate_path}; no final dataset was created."
             )
 
-        # Only identical duplicate records are removed.
-
-        data = data.drop_duplicates(
-            "Datetime",
-            keep="first"
-        )
+        # Remove only identical duplicate records.
+        data = data.drop_duplicates("Datetime", keep="first")
 
     elif duplicate_path.exists():
-
         duplicate_path.unlink()
 
-    data = data.sort_values(
-        "Datetime"
-    ).reset_index(drop=True)
+    data = data.sort_values("Datetime").reset_index(drop=True)
 
     # --------------------------------------------------------
     # CALCULATED TOTAL GENERATION
     # --------------------------------------------------------
 
-    data["Calculated_Total_Generation_MW"] = (
-        data[SOURCE_COLUMNS].sum(
-            axis=1,
-            min_count=len(SOURCE_COLUMNS)
-        )
+    data["Calculated_Total_Generation_MW"] = data[SOURCE_COLUMNS].sum(
+        axis=1,
+        min_count=len(SOURCE_COLUMNS)
     )
 
     # --------------------------------------------------------
@@ -802,65 +676,45 @@ def build_datasets():
         ]
     ].copy()
 
-    master_path = (
-        FINAL_DIR / "Master_Electricity_Dataset.csv"
-    )
-
-    master.to_csv(
-        master_path,
-        index=False
-    )
+    master_path = FINAL_DIR / "Master_Electricity_Dataset.csv"
+    master.to_csv(master_path, index=False)
 
     # --------------------------------------------------------
     # REPORTED TOTAL VALIDATION
     # --------------------------------------------------------
 
     comparable = data.dropna(
-        subset=[
-            "Calculated_Total_Generation_MW",
-            REPORTED_COLUMN
-        ]
+        subset=["Calculated_Total_Generation_MW", REPORTED_COLUMN]
     ).copy()
 
     comparison_stats = None
 
     if not comparable.empty:
-
         comparable["Difference_MW"] = (
             comparable["Calculated_Total_Generation_MW"]
             - comparable[REPORTED_COLUMN]
         ).abs()
 
-        comparable[
-            [
-                "Datetime",
-                "Calculated_Total_Generation_MW",
-                REPORTED_COLUMN,
-                "Difference_MW",
-            ]
-        ].to_csv(
+        comparison_columns = [
+            "Datetime",
+            "Calculated_Total_Generation_MW",
+            REPORTED_COLUMN,
+            "Difference_MW",
+        ]
+
+        comparable[comparison_columns].to_csv(
             REPORT_DIR / "reported_total_comparison.csv",
             index=False
         )
 
         comparable.nlargest(
-            20,
-            "Difference_MW"
-        )[
-            [
-                "Datetime",
-                "Calculated_Total_Generation_MW",
-                REPORTED_COLUMN,
-                "Difference_MW",
-            ]
-        ].to_csv(
+            20, "Difference_MW"
+        )[comparison_columns].to_csv(
             REPORT_DIR / "largest_total_differences.csv",
             index=False
         )
 
-        comparison_stats = comparable[
-            "Difference_MW"
-        ].describe(
+        comparison_stats = comparable["Difference_MW"].describe(
             percentiles=[0.50, 0.90, 0.95, 0.99]
         )
 
@@ -868,34 +722,18 @@ def build_datasets():
     # PREVIOUS AND NEXT INTERVAL TOTALS
     # --------------------------------------------------------
 
-    # Only use values when timestamps are exactly 15 minutes apart.
+    previous_gap = data["Datetime"] - data["Datetime"].shift(1)
+    next_gap = data["Datetime"].shift(-1) - data["Datetime"]
 
-    previous_gap = (
-        data["Datetime"] - data["Datetime"].shift(1)
+    previous_total = data["Calculated_Total_Generation_MW"].shift(1)
+    next_total = data["Calculated_Total_Generation_MW"].shift(-1)
+
+    data["Previous_Interval_Total_MW"] = previous_total.where(
+        previous_gap == pd.Timedelta(minutes=15)
     )
 
-    next_gap = (
-        data["Datetime"].shift(-1) - data["Datetime"]
-    )
-
-    previous_total = (
-        data["Calculated_Total_Generation_MW"].shift(1)
-    )
-
-    next_total = (
-        data["Calculated_Total_Generation_MW"].shift(-1)
-    )
-
-    data["Previous_Interval_Total_MW"] = (
-        previous_total.where(
-            previous_gap == pd.Timedelta(minutes=15)
-        )
-    )
-
-    data["Next_Interval_Total_MW"] = (
-        next_total.where(
-            next_gap == pd.Timedelta(minutes=15)
-        )
+    data["Next_Interval_Total_MW"] = next_total.where(
+        next_gap == pd.Timedelta(minutes=15)
     )
 
     # --------------------------------------------------------
@@ -903,11 +741,7 @@ def build_datasets():
     # --------------------------------------------------------
 
     data["Hour"] = data["Datetime"].dt.hour
-
-    data["Day_Of_Week"] = (
-        data["Datetime"].dt.dayofweek
-    )
-
+    data["Day_Of_Week"] = data["Datetime"].dt.day_of_week
     data["Is_Weekend"] = (
         data["Day_Of_Week"] >= 5
     ).astype(int)
@@ -916,94 +750,55 @@ def build_datasets():
     # FINAL MODELLING DATASET
     # --------------------------------------------------------
 
-    # Rows without a valid next 15-minute target are excluded.
-
+    # Preserve the original pipeline's target rule: records without
+    # a valid next 15-minute target are excluded. Previous-interval
+    # missing values remain visible for quality checking.
     modelling = data.dropna(
-        subset=["Next_Interval_Total_MW"]
-    ).copy()
-
-    modelling = modelling[
-        MODELLING_COLUMNS
+    subset=[
+        "Previous_Interval_Total_MW",
+        "Next_Interval_Total_MW"
     ]
+).copy()
+
+    modelling = modelling[MODELLING_COLUMNS]
 
     modelling_path = (
         FINAL_DIR
-        / "Sri_Lanka_Electricity_Generation_15Min_2022_2024.csv"
+        / "Sri_Lanka_Electricity_Generation_15Min_2022_2025.csv"
     )
 
-    modelling.to_csv(
-        modelling_path,
-        index=False
-    )
+    modelling.to_csv(modelling_path, index=False)
 
     # --------------------------------------------------------
     # DATASET QUALITY REPORT
     # --------------------------------------------------------
 
-    report_path = (
-        REPORT_DIR / "dataset_quality_report.txt"
-    )
+    report_path = REPORT_DIR / "dataset_quality_report.txt"
 
-    with report_path.open(
-        "w",
-        encoding="utf-8"
-    ) as report:
-
-        report.write(
-            "SRI LANKA ELECTRICITY DATASET QUALITY REPORT\n"
-        )
-
+    with report_path.open("w", encoding="utf-8") as report:
+        report.write("SRI LANKA ELECTRICITY DATASET QUALITY REPORT\n")
         report.write("=" * 55 + "\n\n")
 
+        report.write(f"Intermediate CSV files: {len(files)}\n")
+        report.write(f"Master records: {len(master):,}\n")
+        report.write(f"Final modelling records: {len(modelling):,}\n")
         report.write(
-            f"Intermediate CSV files: {len(files)}\n"
+            f"Duplicate timestamp rows found: {len(duplicate_rows):,}\n"
         )
-
-        report.write(
-            f"Master records: {len(master):,}\n"
-        )
-
-        report.write(
-            f"Final modelling records: {len(modelling):,}\n"
-        )
-
-        report.write(
-            f"Duplicate timestamp rows found: "
-            f"{len(duplicate_rows):,}\n"
-        )
-
         report.write(
             "Rows without a valid next 15-minute target: "
             f"{len(master) - len(modelling):,}\n\n"
         )
 
-        report.write(
-            f"First timestamp: {master['Datetime'].min()}\n"
-        )
+        report.write(f"First timestamp: {master['Datetime'].min()}\n")
+        report.write(f"Last timestamp: {master['Datetime'].max()}\n\n")
 
-        report.write(
-            f"Last timestamp: {master['Datetime'].max()}\n\n"
-        )
+        report.write("Final modelling records by year:\n")
+        years = pd.to_datetime(modelling["Datetime"]).dt.year
+        report.write(years.value_counts().sort_index().to_string())
 
-        report.write(
-            "Final modelling records by year:\n"
-        )
-
-        years = pd.to_datetime(
-            modelling["Datetime"]
-        ).dt.year
-
-        report.write(
-            years.value_counts().sort_index().to_string()
-        )
-
-        report.write(
-            "\n\nMissing values in final modelling dataset:\n"
-        )
-
-        report.write(
-            modelling.isna().sum().to_string()
-        )
+        report.write("\n\nMissing values in final modelling dataset:\n")
+        report.write(modelling.isna().sum().to_string())
 
         report.write(
             "\n\nAbsolute difference: calculated total vs "
@@ -1011,26 +806,21 @@ def build_datasets():
         )
 
         if comparison_stats is not None:
-
-            report.write(
-                comparison_stats.to_string()
-            )
-
+            report.write(comparison_stats.to_string())
         else:
-
-            report.write(
-                "No comparable records.\n"
-            )
+            report.write("No comparable records.\n")
 
         report.write(
-            "\n\nPrevious-interval values are left missing "
-            "when the preceding timestamp is not exactly "
-            "15 minutes earlier.\n"
+            "\n\nPrevious-interval values are left missing when the "
+            "preceding timestamp is not exactly 15 minutes earlier.\n"
         )
-
         report.write(
-            "Reported_Total_MW is retained for validation, "
-            "not as a model input.\n"
+            "Reported_Total_MW is retained for validation, not as a "
+            "model input. Missing reported totals are not imputed.\n"
+        )
+        report.write(
+            "\n2025 coverage is limited to January 1 through March 18. "
+            "The March workbook contains no later daily reports.\n"
         )
 
     return (
@@ -1048,7 +838,6 @@ def build_datasets():
 # ============================================================
 
 def main():
-
     excel_files = sorted(
         file
         for file in ORIGINAL_DIR.glob("*.xlsx")
@@ -1056,66 +845,58 @@ def main():
     )
 
     if not ORIGINAL_DIR.exists() or not excel_files:
-
-        print(
-            "Put the 34 original Excel workbooks in:"
-        )
-
+        print("Put the original Excel workbooks in:")
         print(ORIGINAL_DIR)
-
         sys.exit(1)
 
-    if len(excel_files) != 34:
+    expected_workbooks = 37
 
+    if len(excel_files) != expected_workbooks:
         print(
-            f"Expected 34 Excel workbooks, "
+            f"Expected {expected_workbooks} Excel workbooks, "
             f"but found {len(excel_files)}."
         )
-
-        print(
-            f"Check: {ORIGINAL_DIR}"
-        )
-
+        print(f"Check: {ORIGINAL_DIR}")
         sys.exit(1)
 
-    # Remove old intermediate CSVs so files from an earlier
-    # run cannot leak into the new dataset.
+    # Confirm that all three 2025 workbooks are present.
+    required_2025 = {
+        "15-Minutes-Report-Jan-2025-31.xlsx",
+        "15-Minutes-Report-Feb-2025.xlsx",
+        "15-Minutes-Report-Mar-2025.xlsx",
+    }
 
+    actual_names = {file.name for file in excel_files}
+    missing_2025 = required_2025 - actual_names
+
+    if missing_2025:
+        print("Missing required 2025 workbook(s):")
+        for name in sorted(missing_2025):
+            print(f"  - {name}")
+        sys.exit(1)
+
+    # Remove old intermediate CSVs to prevent stale files from
+    # earlier runs leaking into the new dataset.
     for old_csv in PROCESSED_DIR.glob("*.csv"):
         old_csv.unlink()
 
     print("=" * 68)
-
-    print(
-        "SRI LANKA ELECTRICITY GENERATION DATASET PIPELINE"
-    )
-
+    print("SRI LANKA ELECTRICITY GENERATION DATASET PIPELINE")
     print("=" * 68)
-
-    print(
-        f"Original Excel workbooks found: {len(excel_files)}\n"
-    )
+    print(f"Original Excel workbooks found: {len(excel_files)}\n")
 
     log = []
     fatal_errors = []
 
     # --------------------------------------------------------
-    # PROCESS ALL 34 WORKBOOKS
+    # PROCESS ALL 37 WORKBOOKS
     # --------------------------------------------------------
 
-    for number, path in enumerate(
-        excel_files,
-        start=1
-    ):
-
-        print(
-            f"[{number}/34] {path.name}"
-        )
+    for number, path in enumerate(excel_files, start=1):
+        print(f"[{number}/{expected_workbooks}] {path.name}")
 
         try:
-
             result = process_workbook(path)
-
             log.append(result)
 
             print(
@@ -1125,20 +906,11 @@ def main():
             )
 
             for issue in result["issues"]:
-
-                print(
-                    f"  WARNING: {issue}"
-                )
+                print(f"  WARNING: {issue}")
 
         except Exception as error:
-
-            fatal_errors.append(
-                (path.name, str(error))
-            )
-
-            print(
-                f"  ERROR: {error}"
-            )
+            fatal_errors.append((path.name, str(error)))
+            print(f"  ERROR: {error}")
 
     # --------------------------------------------------------
     # SAVE EXTRACTION LOG
@@ -1162,34 +934,27 @@ def main():
         index=False
     )
 
+    generated_csv_count = len(list(PROCESSED_DIR.glob("*.csv")))
+
     print("\nExtraction completed.")
-
-    print(
-        f"Intermediate CSV files: "
-        f"{len(list(PROCESSED_DIR.glob('*.csv')))}"
-    )
-
-    print(
-        f"Extraction log: {REPORT_DIR / 'extraction_log.csv'}"
-    )
+    print(f"Intermediate CSV files: {generated_csv_count}")
+    print(f"Extraction log: {REPORT_DIR / 'extraction_log.csv'}")
 
     # --------------------------------------------------------
     # CHECK EXTRACTION ERRORS
     # --------------------------------------------------------
 
-    if (
-        fatal_errors
-        or len(list(PROCESSED_DIR.glob("*.csv"))) != 34
-    ):
-
+    if fatal_errors or generated_csv_count != expected_workbooks:
         print(
             "\nAt least one workbook failed. "
-            "Review the extraction log."
+            "Review reports/extraction_log.csv."
         )
+        print("The final dataset was not built.")
 
-        print(
-            "The final dataset was not built."
-        )
+        if fatal_errors:
+            print("\nWorkbook errors:")
+            for filename, message in fatal_errors:
+                print(f"  {filename}: {message}")
 
         sys.exit(1)
 
@@ -1197,9 +962,7 @@ def main():
     # BUILD FINAL DATASETS
     # --------------------------------------------------------
 
-    print(
-        "\nBuilding master and final modelling datasets..."
-    )
+    print("\nBuilding master and final modelling datasets...")
 
     (
         master,
@@ -1215,36 +978,15 @@ def main():
     # --------------------------------------------------------
 
     print("\n" + "=" * 68)
-
-    print(
-        "DATASET PIPELINE COMPLETED"
-    )
-
+    print("DATASET PIPELINE COMPLETED")
     print("=" * 68)
 
-    print(
-        f"Master records: {len(master):,}"
-    )
-
-    print(
-        f"Final modelling records: {len(modelling):,}"
-    )
-
-    print(
-        f"Duplicate timestamp rows found: {duplicate_count:,}"
-    )
-
-    print(
-        f"Master dataset: {master_path}"
-    )
-
-    print(
-        f"Final modelling dataset: {modelling_path}"
-    )
-
-    print(
-        f"Quality report: {report_path}"
-    )
+    print(f"Master records: {len(master):,}")
+    print(f"Final modelling records: {len(modelling):,}")
+    print(f"Duplicate timestamp rows found: {duplicate_count:,}")
+    print(f"Master dataset: {master_path}")
+    print(f"Final modelling dataset: {modelling_path}")
+    print(f"Quality report: {report_path}")
 
     print(
         "\nReview reports/extraction_log.csv "
