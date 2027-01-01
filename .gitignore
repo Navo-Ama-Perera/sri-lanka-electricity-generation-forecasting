@@ -4,6 +4,7 @@ __pycache__/
 *.py[cod]
 venv/
 .venv/
+.venv312/
 
 # Jupyter
 .ipynb_checkpoints/
