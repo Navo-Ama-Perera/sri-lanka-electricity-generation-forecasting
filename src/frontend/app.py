@@ -108,6 +108,16 @@ hr { border-color: #20364d; }
  display:inline-block; border:1px solid #245b5a; background:#0c302f; color:#5eead4;
  border-radius:999px; padding:4px 10px; font-size:.76rem; margin-right:6px;
 }
+div[data-testid="stRadio"] > div[role="radiogroup"] {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+}
+
+div[data-testid="stRadio"] label {
+    white-space: nowrap;
+}
 </style>
 """, unsafe_allow_html=True)
 
