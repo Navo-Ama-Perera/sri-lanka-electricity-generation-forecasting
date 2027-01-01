@@ -1,0 +1,105 @@
+SRI LANKAN ELECTRICITY GENERATION FORECASTING: EDA SUMMARY
+Source file: Sri_Lanka_Electricity_Generation_15Min_2022_2025.csv
+
+Key findings
+------------
+- The dataset has 104,146 rows and 14 columns, from 2022-01-01 00:30:00 to 2025-03-18 23:45:00.
+- Missing values: 0. Duplicate records: 0. Duplicate timestamps: 0.
+- Time coverage has 6 gaps (8,460 absent 15-minute timestamps).
+- 6 rows have no following row exactly 15 minutes later.
+- 6 rows have no previous row exactly 15 minutes earlier.
+- Previous = source sum of row 15 min earlier: 100.00% match (1 MW tolerance, 104,139 rows).
+- Target = source sum of row 15 min later: 100.00% match (1 MW tolerance, 104,139 rows).
+- Largest average source: Coal_MW (589.044 MW); smallest: Biomass_MW (10.430 MW).
+- Target mean 1,664.585 MW, median 1,664.0 MW, std 317.745 MW, range 0.0 to 2,773.0 MW.
+- Lowest average hour: 03:00; highest: 19:00.
+- Weekday vs weekend averages: Weekday 1,718.311 MW, Weekend 1,530.268 MW.
+- Strongest correlations with target: Previous_Interval_Total_MW (0.967), Major_Hydro_MW (0.499), Hour (0.466), Oil_IPP_MW (0.399), Oil_CEB_MW (0.384), Coal_MW (0.291).
+- IQR flagged the most values in Solar_MW (9,531).
+- Negative readings: Oil_CEB_MW 267, Solar_MW 181, Wind_MW 66, Oil_IPP_MW 27.
+
+Records by year
+---------------
+      records               first                last
+year                                                 
+2022    26678 2022-01-01 00:30:00 2022-10-15 23:45:00
+2023    35038 2023-01-01 00:30:00 2023-12-31 23:45:00
+2024    35038 2024-01-01 00:00:00 2024-12-31 23:45:00
+2025     7392 2025-01-01 00:00:00 2025-03-18 23:45:00
+
+Average generation by source
+----------------------------
+                average_MW  share_percent
+Coal_MW            589.044         35.387
+Major_Hydro_MW     568.229         34.137
+Oil_CEB_MW         196.621         11.812
+Oil_IPP_MW         125.617          7.546
+Mini_Hydro_MW       88.145          5.295
+Wind_MW             72.608          4.362
+Solar_MW            13.884          0.834
+Biomass_MW          10.430          0.627
+
+Target statistics
+-----------------
+                     value_MW
+mean                1,664.585
+median              1,664.000
+std                   317.745
+min                     0.000
+max                 2,773.000
+skewness (unitless)     0.092
+
+Correlation with target
+-----------------------
+                            correlation_with_target
+Previous_Interval_Total_MW                    0.967
+Major_Hydro_MW                                0.499
+Hour                                          0.466
+Oil_IPP_MW                                    0.399
+Oil_CEB_MW                                    0.384
+Coal_MW                                       0.291
+Biomass_MW                                    0.134
+Wind_MW                                       0.037
+Solar_MW                                      0.030
+Mini_Hydro_MW                                 0.012
+Day_Of_Week                                  -0.215
+Is_Weekend                                   -0.267
+
+IQR outliers
+------------
+                                  Q1        Q3     IQR  lower_bound  upper_bound  below  above  outliers  percent
+column                                                                                                           
+Coal_MW                      474.000   809.000 335.000      -28.500    1,311.500      0      0         0    0.000
+Oil_CEB_MW                    75.000   311.000 236.000     -279.000      665.000      0      0         0    0.000
+Oil_IPP_MW                     0.000   272.000 272.000     -408.000      680.000      0      0         0    0.000
+Major_Hydro_MW               334.000   768.000 434.000     -317.000    1,419.000      0     51        51    0.049
+Wind_MW                       22.000   121.000  99.000     -126.500      269.500      0      0         0    0.000
+Solar_MW                       0.000    21.000  21.000      -31.500       52.500      0   9531      9531    9.152
+Biomass_MW                     6.000    13.000   7.000       -4.500       23.500      0   2811      2811    2.699
+Mini_Hydro_MW                 46.000   123.000  77.000      -69.500      238.500      0    895       895    0.859
+Previous_Interval_Total_MW 1,437.000 1,872.000 435.000      784.500    2,524.500     98    403       501    0.481
+Next_Interval_Total_MW     1,437.000 1,872.000 435.000      784.500    2,524.500     98    403       501    0.481
+
+Negative readings
+-----------------
+                negative_count  percent  minimum_MW
+Oil_CEB_MW                 267    0.256      -7.000
+Solar_MW                   181    0.174      -4.000
+Wind_MW                     66    0.063      -1.000
+Oil_IPP_MW                  27    0.026      -6.000
+Major_Hydro_MW               0    0.000       0.000
+Coal_MW                      0    0.000       0.000
+Biomass_MW                   0    0.000       0.000
+Mini_Hydro_MW                0    0.000       0.000
+
+Modelling variables
+-------------------
+Input features (12): Coal_MW, Oil_CEB_MW, Oil_IPP_MW, Major_Hydro_MW, Wind_MW, Solar_MW, Biomass_MW, Mini_Hydro_MW, Hour, Day_Of_Week, Is_Weekend, Previous_Interval_Total_MW
+Target: Next_Interval_Total_MW
+
+Recommendations
+---------------
+- Keep outliers and negative readings; investigate them against the source reports.
+- Check zero or very low totals, which may be outages or data errors.
+- Handle time gaps before creating further lag or rolling features.
+- Use a chronological train/validation/test split and a persistence baseline.

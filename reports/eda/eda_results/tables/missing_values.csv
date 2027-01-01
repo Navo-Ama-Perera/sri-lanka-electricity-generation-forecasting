@@ -1,0 +1,15 @@
+,missing,percent
+Datetime,0,0.0
+Coal_MW,0,0.0
+Oil_CEB_MW,0,0.0
+Oil_IPP_MW,0,0.0
+Major_Hydro_MW,0,0.0
+Wind_MW,0,0.0
+Solar_MW,0,0.0
+Biomass_MW,0,0.0
+Mini_Hydro_MW,0,0.0
+Hour,0,0.0
+Day_Of_Week,0,0.0
+Is_Weekend,0,0.0
+Previous_Interval_Total_MW,0,0.0
+Next_Interval_Total_MW,0,0.0

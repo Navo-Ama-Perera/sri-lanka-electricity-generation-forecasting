@@ -1,0 +1,3 @@
+check,rows_checked,match_percent
+Previous = source sum of row 15 min earlier,104139,100.0
+Target = source sum of row 15 min later,104139,100.0

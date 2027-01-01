@@ -1,0 +1,82 @@
+{
+  "project": "Sri Lankan Electricity Generation Forecasting",
+  "dataset_file": "Sri_Lanka_Electricity_Generation_15Min_2022_2025.csv",
+  "rows": 104146,
+  "features": [
+    "Coal_MW",
+    "Oil_CEB_MW",
+    "Oil_IPP_MW",
+    "Major_Hydro_MW",
+    "Wind_MW",
+    "Solar_MW",
+    "Biomass_MW",
+    "Mini_Hydro_MW",
+    "Hour",
+    "Day_Of_Week",
+    "Is_Weekend"
+  ],
+  "target": "Next_Interval_Total_MW",
+  "split_percent": {
+    "train": 70,
+    "validation": 15,
+    "test": 15
+  },
+  "split_method": "Chronological - no shuffling",
+  "model_selection": {
+    "criterion": "Lowest validation MAE",
+    "selected_model": "Linear Regression"
+  },
+  "catboost_selected": {
+    "depth": 6,
+    "learning_rate": 0.05,
+    "iterations": 800,
+    "best_iteration": 800
+  },
+  "selected_iteration_count": 800,
+  "random_state": 42,
+  "validation_metrics": [
+    {
+      "model": "Linear Regression",
+      "MAE": 29.82265685364549,
+      "RMSE": 39.721588743647345,
+      "R2": 0.9834219480538803
+    },
+    {
+      "model": "Persistence (current total)",
+      "MAE": 31.381961336576623,
+      "RMSE": 40.29614559278753,
+      "R2": 0.9829388897731036
+    },
+    {
+      "model": "CatBoost",
+      "MAE": 55.850561933897964,
+      "RMSE": 67.56066333287266,
+      "R2": 0.9520412246352559
+    }
+  ],
+  "test_metrics": [
+    {
+      "model": "Linear Regression",
+      "MAE": 34.51285188133143,
+      "RMSE": 44.98717995822673,
+      "R2": 0.9833856318627315
+    },
+    {
+      "model": "CatBoost",
+      "MAE": 34.781845097398794,
+      "RMSE": 48.47726828968261,
+      "R2": 0.9807077639316275
+    },
+    {
+      "model": "Persistence (current total)",
+      "MAE": 35.89207527845346,
+      "RMSE": 45.76846373253431,
+      "R2": 0.9828035437431011
+    }
+  ],
+  "versions": {
+    "catboost": "1.2.10",
+    "scikit-learn": "1.6.1",
+    "pandas": "2.2.3"
+  }
+}

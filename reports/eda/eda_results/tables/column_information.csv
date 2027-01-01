@@ -1,0 +1,15 @@
+,dtype,role,description
+Datetime,datetime64[ns],Timestamp,Timestamp of the 15-minute interval
+Coal_MW,float64,Input,Generation from Coal (MW)
+Oil_CEB_MW,float64,Input,Generation from Oil CEB (MW)
+Oil_IPP_MW,float64,Input,Generation from Oil IPP (MW)
+Major_Hydro_MW,float64,Input,Generation from Major Hydro (MW)
+Wind_MW,float64,Input,Generation from Wind (MW)
+Solar_MW,float64,Input,Generation from Solar (MW)
+Biomass_MW,float64,Input,Generation from Biomass (MW)
+Mini_Hydro_MW,float64,Input,Generation from Mini Hydro (MW)
+Hour,int64,Input,Hour of day
+Day_Of_Week,int64,Input,Day of week (encoded)
+Is_Weekend,int64,Input,"1 = weekend, 0 = weekday"
+Previous_Interval_Total_MW,float64,Input,Total generation of the previous interval (MW)
+Next_Interval_Total_MW,float64,Target,"Total generation of the next interval (MW), the target"
