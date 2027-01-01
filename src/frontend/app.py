@@ -217,46 +217,89 @@ def forecasting_page(df, models, metadata):
       <p>Enter the eight generation-source readings for a known 15-minute interval.
       The trained model estimates total generation for the following interval.
       Time-derived features are calculated automatically.</p>
-      <span class="tag">15-minute horizon</span><span class="tag">11 model features</span>
+
+      <span class="tag">15-minute horizon</span>
+      <span class="tag">11 model features</span>
       <span class="tag">Linear Regression selected</span>
     </div>
     """, unsafe_allow_html=True)
+
+    # Project resources: clickable external links
+    st.markdown(
+        """
+        [↗ GitHub Repository](https://github.com/Navo-Ama-Perera/sri-lanka-electricity-generation-forecasting)
+        &nbsp;&nbsp;·&nbsp;&nbsp;
+        [↗ Kaggle Dataset](https://www.kaggle.com/datasets/amaliper/sri-lanka-electricity-generation-20222024/data)
+        """
+    )
 
     if not models:
         st.error("Trained model files could not be found. Check the model paths in the README.")
         return
 
     left, right = st.columns([1.25, .75], gap="large")
+
     with left:
         st.subheader("Generation inputs")
         st.caption("Enter the known generation readings at the reference time. All values are in MW.")
+
         with st.form("forecast_form"):
             date_col, time_col = st.columns(2)
+
             with date_col:
-                ref_date = st.date_input("Reference date", value=datetime.now().date())
+                ref_date = st.date_input(
+                    "Reference date",
+                    value=datetime.now().date()
+                )
+
             with time_col:
-                ref_time = st.time_input("Reference time", value=datetime.now().replace(second=0, microsecond=0).time())
+                ref_time = st.time_input(
+                    "Reference time",
+                    value=datetime.now().replace(
+                        second=0, microsecond=0
+                    ).time()
+                )
+
             st.markdown("**Generation by source (MW)**")
+
             values = {}
             cols = st.columns(2)
             defaults = {}
+
             if df is not None and not df.empty:
-                defaults = {c: float(df[c].dropna().median()) if c in df else 0.0 for c in SOURCE_COLUMNS}
+                defaults = {
+                    c: float(df[c].dropna().median()) if c in df else 0.0
+                    for c in SOURCE_COLUMNS
+                }
+
             for i, col in enumerate(SOURCE_COLUMNS):
                 with cols[i % 2]:
                     values[col] = st.number_input(
-                        SOURCE_LABELS[col], min_value=0.0, value=max(0.0, defaults.get(col, 0.0)),
-                        step=1.0, format="%.2f", key=f"input_{col}"
+                        SOURCE_LABELS[col],
+                        min_value=0.0,
+                        value=max(0.0, defaults.get(col, 0.0)),
+                        step=1.0,
+                        format="%.2f",
+                        key=f"input_{col}"
                     )
+
             model_choice = st.selectbox(
                 "Prediction model",
                 options=list(models.keys()),
-                index=list(models.keys()).index("Linear Regression") if "Linear Regression" in models else 0,
+                index=(
+                    list(models.keys()).index("Linear Regression")
+                    if "Linear Regression" in models else 0
+                ),
             )
-            submitted = st.form_submit_button("Generate next-interval forecast", use_container_width=True)
+
+            submitted = st.form_submit_button(
+                "Generate next-interval forecast",
+                use_container_width=True
+            )
 
     with right:
         st.subheader("Forecast definition")
+
         st.markdown("""
         <div class="panel">
           <div class="eyebrow">Input timestamp</div>
@@ -268,36 +311,79 @@ def forecasting_page(df, models, metadata):
           <p>Estimated total generation for the next 15-minute interval.</p>
         </div>
         """, unsafe_allow_html=True)
-        st.info("Selecting a date and time does not provide future source readings. The eight MW values must be known or supplied for the reference interval.")
+
+        st.info(
+            "Selecting a date and time does not provide future source readings. "
+            "The eight MW values must be known or supplied for the reference interval."
+        )
 
     if submitted:
         ref_dt = datetime.combine(ref_date, ref_time)
+
         hour = ref_dt.hour
         day_of_week = ref_dt.weekday()
         is_weekend = int(day_of_week >= 5)
-        row = {**values, "Hour": hour, "Day_Of_Week": day_of_week, "Is_Weekend": is_weekend}
-        X = pd.DataFrame([[row[c] for c in FEATURE_COLUMNS]], columns=FEATURE_COLUMNS)
+
+        row = {
+            **values,
+            "Hour": hour,
+            "Day_Of_Week": day_of_week,
+            "Is_Weekend": is_weekend
+        }
+
+        X = pd.DataFrame(
+            [[row[c] for c in FEATURE_COLUMNS]],
+            columns=FEATURE_COLUMNS
+        )
+
         try:
             prediction = float(models[model_choice].predict(X)[0])
             next_dt = ref_dt + timedelta(minutes=15)
+
             st.divider()
-            st.markdown('<div class="eyebrow">Forecast result</div>', unsafe_allow_html=True)
+
+            st.markdown(
+                '<div class="eyebrow">Forecast result</div>',
+                unsafe_allow_html=True
+            )
+
             result_col, time_col, sum_col = st.columns(3)
+
             with result_col:
-                st.metric("Predicted total generation", f"{prediction:,.2f} MW")
+                st.metric(
+                    "Predicted total generation",
+                    f"{prediction:,.2f} MW"
+                )
+
             with time_col:
-                st.metric("Forecast interval", next_dt.strftime("%d %b %Y · %H:%M"))
+                st.metric(
+                    "Forecast interval",
+                    next_dt.strftime("%d %b %Y · %H:%M")
+                )
+
             with sum_col:
-                st.metric("Current source total", f"{sum(values.values()):,.2f} MW")
-            st.caption(f"Model: {model_choice} · Inputs: 8 source readings + hour, day of week and weekend indicator.")
+                st.metric(
+                    "Current source total",
+                    f"{sum(values.values()):,.2f} MW"
+                )
+
+            st.caption(
+                f"Model: {model_choice} · Inputs: 8 source readings "
+                "+ hour, day of week and weekend indicator."
+            )
+
             st.success("Forecast generated successfully.")
+
             st.session_state["last_forecast"] = {
-                "reference_time": ref_dt.isoformat(), "forecast_time": next_dt.isoformat(),
-                "model": model_choice, "prediction_mw": prediction, **values
+                "reference_time": ref_dt.isoformat(),
+                "forecast_time": next_dt.isoformat(),
+                "model": model_choice,
+                "prediction_mw": prediction,
+                **values
             }
+
         except Exception as exc:
             st.error(f"Prediction failed: {exc}")
-
 
 
 def overview_page(df, metadata):
