@@ -1,0 +1,9 @@
+streamlit>=1.40
+plotly>=5.20
+pandas>=2.2
+numpy>=1.26
+scikit-learn==1.6.1
+catboost==1.2.10
+joblib
+shap>=0.45
+matplotlib
