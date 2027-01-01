@@ -67,8 +67,17 @@ st.markdown("""
 :root { color-scheme: dark; }
 html, body, [class*="css"] { font-family: 'DM Sans', sans-serif; }
 .stApp { background: #07111f; color: #e7eef8; }
-[data-testid="stHeader"] { background: rgba(7,17,31,0.92); }
-[data-testid="stToolbar"] { right: 1rem; }
+[data-testid="stHeader"] {
+    display: none;
+}
+
+[data-testid="stToolbar"] {
+    display: none;
+}
+
+.block-container {
+    padding-top: 2rem;
+}
 .block-container { padding-top: 1.4rem; padding-bottom: 3rem; max-width: 1450px; }
 h1,h2,h3 { font-family: 'Space Grotesk', sans-serif; color: #f4f8ff; }
 h1 { letter-spacing: -0.04em; }
